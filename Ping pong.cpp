@@ -1,449 +1,464 @@
-#include <stdio.h>
-#include <conio.h>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
 #include <graphics.h>
 
-int menu();
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+// playing field
+const int SCREEN_W = 800;
+const int SCREEN_H = 600;
+const int CELL     = 20;           // size of one block (ball, paddle part, border)
+
+// limits of the play area (inside the green border)
+const int TOP_LIMIT    = 40;       // ball bounces when it is above this
+const int BOTTOM_LIMIT = 540;      // ball bounces when it is below this
+const int LEFT_GOAL    = 40;       // ball past this -> point for player 2
+const int RIGHT_GOAL   = 740;      // ball past this -> point for player 1
+
+// paddles
+const int PADDLE_PARTS = 3;        // paddle is 3 blocks tall
+const int PADDLE_MIN_Y = 20;
+const int PADDLE_MAX_Y = 520;
+
+// match
+const int WIN_SCORE   = 5;         // first player to reach this wins
+const int SERVE_WAIT  = 16;        // frames the ball waits before a serve (~0.8 s)
+
+// keys
+const int KEY_PAUSE = 'P';
+
+// menu entries
+enum MenuChoice { PLAY = 1, HELP = 2, QUIT = 3 };
+
+// ball direction
+enum DirX { LEFT = -1, RIGHT = 1 };
+enum DirY { DOWN = -1, UP = 1 };
+
+// ---------------------------------------------------------------------------
+// Game objects
+// ---------------------------------------------------------------------------
+
+struct Ball
+{
+	int x, y;
+	int dx;    // DirX
+	int dy;    // DirY
+};
+
+struct Paddle
+{
+	int x;
+	int top;   // y of the top block
+
+	int bottom() const { return top + PADDLE_PARTS * CELL; }
+
+	// true if the ball is level with one of the paddle's blocks
+	bool facing(int ballY) const
+	{
+		for (int i = 0; i < PADDLE_PARTS; i++)
+			if (top + i * CELL == ballY)
+				return true;
+		return false;
+	}
+
+	void moveUp()   { if (top > PADDLE_MIN_Y) top -= CELL; }
+	void moveDown() { if (top < PADDLE_MAX_Y) top += CELL; }
+};
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+MenuChoice menu();
 void game();
 void help();
 
-int x=800,y=600,choice=0;
-
-int main(int argc, char** argv) 
+// WinBGIm's outtextxy() takes a non-const char*, although it never changes the
+// text. This wrapper accepts string literals without the deprecated conversion.
+void drawText(int x, int y, const char* text)
 {
-	int gd=DETECT,gm;
-	
-	initwindow(808,610);
-	
-	while(choice!=3)
+	outtextxy(x, y, const_cast<char*>(text));
+}
+
+bool isKeyDown(int key)
+{
+	return (GetAsyncKeyState(key) & 0x8000) != 0;
+}
+
+// true only on the frame the key goes down, so holding a key acts as one press
+bool keyPressed(int key, bool& wasDown)
+{
+	bool down    = isKeyDown(key);
+	bool pressed = down && !wasDown;
+	wasDown      = down;
+	return pressed;
+}
+
+// waits until the given key is released, so one key press is not read twice
+void waitForRelease(int key)
+{
+	while (isKeyDown(key))
+		delay(10);
+}
+
+void waitForKey(int key)
+{
+	while (!isKeyDown(key))
+		delay(20);
+	waitForRelease(key);
+}
+
+void drawTitle()
+{
+	setcolor(WHITE);
+	settextstyle(TRIPLEX_SCR_FONT, HORIZ_DIR, 7);
+	drawText(SCREEN_W / 2 - 200, SCREEN_H / 2 - 200, "Ping-Pong");
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+
+int main()
+{
+	srand(static_cast<unsigned>(time(0)));
+	initwindow(SCREEN_W + 8, SCREEN_H + 10, "Ping-Pong");
+
+	for (;;)
 	{
-		choice=menu();
-	
-		if(choice==1)
+		MenuChoice choice = menu();
+
+		if (choice == PLAY)
 			game();
-		else if(choice==2)
+		else if (choice == HELP)
 			help();
-		else if(choice==3)
-			exit(0);
 		else
-			choice=0;
-		
-		getch();
-		system("cls");
+			break;
 	}
-	getch();
+
 	closegraph();
 	return 0;
 }
 
-int menu()
+// ---------------------------------------------------------------------------
+// Menu
+// ---------------------------------------------------------------------------
+
+MenuChoice menu()
 {
-	for(;;)
+	static int choice = PLAY;    // remembered between visits to the menu
+
+	const int cx = SCREEN_W / 2;
+	const int cy = SCREEN_H / 2;
+
+	// the key may still be held from the previous screen; don't count it as a new press
+	bool upWas   = isKeyDown(VK_UP);
+	bool downWas = isKeyDown(VK_DOWN);
+
+	cleardevice();
+
+	for (;;)
 	{
-		delay(250);
-		
-		setcolor(WHITE);
-		settextstyle(7,HORIZ_DIR,7);
-		outtextxy(x/2-200,y/2-200,"Ping-Pong");
-		
-		if(GetAsyncKeyState(VK_UP))
-		{
-			if(choice>1)
-				choice--;
-		}
-	
-		if(GetAsyncKeyState(VK_DOWN))
-		{
-			if(choice<=2)
-				choice++;
-		}
-		
-		settextstyle(3,HORIZ_DIR,1);
-		if(choice==1)
-		{
-			setcolor(YELLOW);
-			outtextxy(x/2-60,y/2,"Play Game");
-			setcolor(WHITE);
-			outtextxy(x/2-35,y/2+25,"Help");
-			outtextxy(x/2-35,y/2+50,"Quit");
-		}
-		
-		else if(choice==2)
-		{
-			setcolor(YELLOW);
-			outtextxy(x/2-35,y/2+25,"Help");
-			setcolor(WHITE);
-			outtextxy(x/2-60,y/2,"Play Game");
-			outtextxy(x/2-35,y/2+50,"Quit");		
-		}
-		else if (choice==3)
-		{
-			setcolor(YELLOW);
-			outtextxy(x/2-35,y/2+50,"Quit");
-			setcolor(WHITE);
-			outtextxy(x/2-60,y/2,"Play Game");
-			outtextxy(x/2-35,y/2+25,"Help");
-		}
-		else
-		{
-			outtextxy(x/2-60,y/2,"Play Game");
-			outtextxy(x/2-35,y/2+25,"Help");
-			outtextxy(x/2-35,y/2+50,"Quit");
-			choice=0;	
-		}
-		
+		delay(20);
+
+		if (keyPressed(VK_UP, upWas) && choice > PLAY)
+			choice--;
+
+		if (keyPressed(VK_DOWN, downWas) && choice < QUIT)
+			choice++;
+
+		drawTitle();
+
+		settextstyle(SANS_SERIF_FONT, HORIZ_DIR, 1);
+
+		setcolor(choice == PLAY ? YELLOW : WHITE);
+		drawText(cx - 60, cy, "Play Game");
+		setcolor(choice == HELP ? YELLOW : WHITE);
+		drawText(cx - 35, cy + 25, "Help");
+		setcolor(choice == QUIT ? YELLOW : WHITE);
+		drawText(cx - 35, cy + 50, "Quit");
+
 		setcolor(LIGHTGRAY);
-		outtextxy(x/2-250,y/2+255,"Note : Press arrow keys to choose the option and press Enter");
-		
-		if(GetAsyncKeyState(VK_RETURN))
-			return choice;
+		drawText(cx - 250, cy + 255, "Note : Press arrow keys to choose the option and press Enter");
+
+		if (isKeyDown(VK_RETURN))
+		{
+			waitForRelease(VK_RETURN);
+			return static_cast<MenuChoice>(choice);
+		}
 	}
-	getch();
+}
+
+// ---------------------------------------------------------------------------
+// Game
+// ---------------------------------------------------------------------------
+
+// puts the ball in the centre, ready to go towards the given side
+// at a random height and in a random vertical direction
+void serve(Ball& ball, DirX towards)
+{
+	const int rows = (BOTTOM_LIMIT - TOP_LIMIT) / CELL;    // possible starting rows
+
+	ball.x  = SCREEN_W / 2;
+	ball.y  = TOP_LIMIT + (rand() % (rows + 1)) * CELL;
+	ball.dx = towards;
+	ball.dy = (rand() % 2) ? UP : DOWN;
+}
+
+// writes a message in the middle of the screen
+void drawBanner(const char* text)
+{
+	setcolor(YELLOW);
+	settextstyle(SANS_SERIF_FONT, HORIZ_DIR, 3);
+	drawText(SCREEN_W / 2 - textwidth(const_cast<char*>(text)) / 2, SCREEN_H / 2 - 60, text);
+}
+
+// the delay between frames gets shorter as the rally gets longer
+int frameDelay(int strikes)
+{
+	if (strikes <= 3)  return 50;
+	if (strikes <= 6)  return 40;
+	if (strikes <= 9)  return 30;
+	if (strikes <= 12) return 20;
+	if (strikes <= 15) return 15;
+	return 10;
+}
+
+void drawFrame(const Ball& ball, const Paddle& p1, const Paddle& p2, int score1, int score2)
+{
+	char text[64];
+
+	cleardevice();
+
+	// border
+	setfillstyle(SOLID_FILL, GREEN);
+	bar(0, 0, SCREEN_W, CELL);                          // top
+	bar(0, SCREEN_H - CELL, SCREEN_W, SCREEN_H);        // bottom
+	bar(0, 0, CELL, SCREEN_H);                          // left
+	bar(SCREEN_W - CELL, 0, SCREEN_W, SCREEN_H);        // right
+
+	// dashed centre line
+	setfillstyle(SOLID_FILL, DARKGRAY);
+	for (int y = CELL; y < SCREEN_H - CELL; y += 2 * CELL)
+		bar(SCREEN_W / 2 + CELL / 2 - 2, y, SCREEN_W / 2 + CELL / 2 + 2, y + CELL);
+
+	// ball
+	setfillstyle(SOLID_FILL, WHITE);
+	bar(ball.x, ball.y, ball.x + CELL, ball.y + CELL);
+
+	// paddles
+	setfillstyle(SOLID_FILL, RED);
+	bar(p1.x, p1.top, p1.x + CELL, p1.bottom());
+	setfillstyle(SOLID_FILL, BLUE);
+	bar(p2.x, p2.top, p2.x + CELL, p2.bottom());
+
+	// score
+	setcolor(WHITE);
+	settextstyle(SANS_SERIF_FONT, HORIZ_DIR, 1);
+	snprintf(text, sizeof text, "Player 1 : %d     Player 2 : %d", score1, score2);
+	drawText(SCREEN_W / 2 - textwidth(text) / 2, 30, text);
+
+	setcolor(DARKGRAY);
+	snprintf(text, sizeof text, "First to %d wins   |   P - Pause   |   Esc - Quit match", WIN_SCORE);
+	drawText(SCREEN_W / 2 - textwidth(text) / 2, SCREEN_H - CELL - 30, text);
+}
+
+void showResult(int score1, int score2)
+{
+	char text[64];
+	const int cx = SCREEN_W / 2;
+	const int cy = SCREEN_H / 2;
+
+	setactivepage(0);
+	setvisualpage(0);
+	cleardevice();
+
+	drawTitle();
+
+	settextstyle(SANS_SERIF_FONT, HORIZ_DIR, 1);
+	setcolor(RED);
+	snprintf(text, sizeof text, "Player 1 score : %d", score1);
+	drawText(cx - 100, cy - 25, text);
+	setcolor(BLUE);
+	snprintf(text, sizeof text, "Player 2 score : %d", score2);
+	drawText(cx - 100, cy, text);
+
+	setcolor(YELLOW);
+	if (score1 == score2)
+		drawText(cx - 100, cy + 50, "Game Draw");
+	else if (score1 > score2)
+		drawText(cx - 100, cy + 50, "Player 1 won the match");
+	else
+		drawText(cx - 100, cy + 50, "Player 2 won the match");
+
+	setcolor(DARKGRAY);
+	drawText(cx - 140, cy + 260, "[Press Enter to return to the menu]");
+
+	waitForKey(VK_RETURN);
 }
 
 void game()
 {
-	int 
-	count=0,
-	c,
-		
-	//count_x & count_y are for determining the direction of ball
-	count_x=1,  
-	count_y=-1,
-	
-	//initial position of ball
-	ball_x=400, 
-	ball_y=300,
+	Ball   ball;
+	Paddle p1   = { 40, 300 };     // red,  left
+	Paddle p2   = { 740, 300 };    // blue, right
 
-	//paddle1
-	paddle1_x=40 ,
-	paddle1_y1=300,
-	paddle1_y2=320,
-	paddle1_y3=340,
-	paddle1_y4=360,
-		
-	//paddle2
-	paddle2_x=740 ,
-	paddle2_y1=300,
-	paddle2_y2=320,
-	paddle2_y3=340,
-	paddle2_y4=360,
-		
-	//initial score of players
-	score_player1=0,		
-	score_player2=0,
-	
-	//playcount is for counting the number of total strikes by both players
-	playcount=0;						 			
-	
-	//for running the loope infinitely untill untill the condition for termination of game is reached
-	for(;;)
+	int  score1    = 0;
+	int  score2    = 0;
+	int  strikes   = 0;            // hits in the current rally; makes the ball faster
+	int  page      = 0;            // double buffering: draw on one page while the other is shown
+	int  waitTimer = SERVE_WAIT;   // frames left before the ball starts moving
+	bool paused    = false;
+	bool pauseWas  = false;
+
+	serve(ball, (rand() % 2) ? LEFT : RIGHT);
+
+	for (;;)
 	{
-		setfillstyle(1,BLACK);
-		floodfill(1,1,BROWN);
-		
-		//border
-		setfillstyle(1,GREEN);
-		bar(0,0,800,20);				//top    border
-		bar(0,580,800,600);				//bottom border
-		bar(0,0,20,600);				//left   border
-		bar(780,0,800,600);				//right  border
-		
-		//ball
-		getpixel(ball_x,ball_y);
-		bar(ball_x,ball_y,ball_x+20,ball_y+20);
-		
-		//hit test for player 1
-		if (paddle1_x+20==ball_x && paddle1_y1==ball_y || 
-			paddle1_x+20==ball_x && paddle1_y2==ball_y || 
-			paddle1_x+20==ball_x && paddle1_y3==ball_y)
-		{
-			count_x=1;
-			playcount++;
-		}
-		
-		//hit test for player 2
-		if (paddle2_x==ball_x+20 && paddle2_y1==ball_y || 
-			paddle2_x==ball_x+20 && paddle2_y2==ball_y || 
-			paddle2_x==ball_x+20 && paddle2_y3==ball_y)
-		{
-			count_x=-1;
-			playcount++;
-		}
-		
-		//side hit player1
-		if (paddle1_x+20==ball_x && paddle1_y1==ball_y+20)
-		{
-			count_x=1;
-			count_y=1;
-			playcount++;
-		}
-		if (paddle1_x+20==ball_x && paddle1_y3+20==ball_y)
-		{
-			count_x=1;
-			count_y=-1;
-			playcount++;
-		}
-		
-		//side hit player 2
-		if (paddle2_x==ball_x+20 && paddle2_y1==ball_y+20)
-		{
-			count_x=-1;
-			count_y=1;
-			playcount++;
-		}
-		
-		if (paddle2_x==ball_x+20 && paddle2_y3+20==ball_y)
-		{
-			count_x=-1;
-			count_y=-1;
-			playcount++;
-		}
-				
-		//case : ball is moving in positive X-axis and positive Y-axis
-		if(count_x==1 && count_y==1)
-		{
-			if (ball_x>740 )
-				count_x=-1;
-			else
-				ball_x+=20;
-			
-			if (ball_y<40)
-				count_y=-1;				
-			else
-				ball_y-=20;				
-		}
-		
-		//case : ball is moving in positive X-axis and negative Y-axis
-		if(count_x==1 && count_y==-1 )
-		{
-			if (ball_x>=760)
-				count_x=-1;
-			else
-				ball_x+=20;
-							
-			if (ball_y>540 )
-				count_y=1;				
-			else
-				ball_y+=20;
-		}
-		
-		//case : ball is moving in negative X-axis and negative Y-axis
-		if (count_x==-1 & count_y==-1)
-		{			
-			if (ball_x<40)
-				count_x=1;
-			else
-				ball_x-=20;						
-			
-			if (ball_y>540)
-				count_y=1;	
-			else
-				ball_y+=20;
-		}
-		
-		//case : ball is moving in negative X-axis and positive Y-axis	
-		if (count_x==-1 & count_y==1)
-		{			
-			if (ball_x<40)
-				count_x=1;
-			else
-				ball_x-=20;						
-						
-			if (ball_y<40 )
-				count_y=-1;	
-			else
-				ball_y-=20;
-		}
-		
-		//checking if the ball touches the player 1 boundry
-		if(ball_x<40)
-		{
-			ball_x=720;
-			ball_y=120;
-			score_player2+=1;	//updates score of player 2
-			playcount=0;
-			count++;
-		}
-		
-		//checking if the ball touches the player 2 boundry		
-		if (ball_x>740)			 
-		{
-			ball_x=40;			
-			ball_y=120;
-			score_player1+=1;	//updates score of player 1
-			playcount=0;
-			count++;
-		}
-		
-		if(count>=5)
-		{
-			setfillstyle(1,BLACK);
-			floodfill(50,50,WHITE);
+		// Escape ends the match early
+		if (isKeyDown(VK_ESCAPE))
 			break;
-		}
-		
-		//paddle 1
-		setfillstyle(1,RED);
-		getpixel(paddle1_x,paddle1_y1);
-		getpixel(paddle1_x,paddle1_y2);
-		getpixel(paddle1_x,paddle1_y3);
-		
-		bar(paddle1_x,paddle1_y1,paddle1_x+20,paddle1_y1+20);
-		bar(paddle1_x,paddle1_y2,paddle1_x+20,paddle1_y2+20);
-		bar(paddle1_x,paddle1_y3,paddle1_x+20,paddle1_y3+20);
-		
-		//paddle 2
-		setfillstyle(1,BLUE);
-		getpixel(paddle2_x,paddle2_y1);
-		getpixel(paddle2_x,paddle2_y2);
-		getpixel(paddle2_x,paddle2_y3);
-		
-		bar(paddle2_x,paddle2_y1,paddle2_x+20,paddle2_y1+20);
-		bar(paddle2_x,paddle2_y2,paddle2_x+20,paddle2_y2+20);
-		bar(paddle2_x,paddle2_y3,paddle2_x+20,paddle2_y3+20);
-			
-		//controls for player 1
-		if (GetAsyncKeyState(VK_TAB))
+
+		// P pauses and resumes
+		if (keyPressed(KEY_PAUSE, pauseWas))
 		{
-				if(paddle1_y1>20)
-				{
-					paddle1_y1-=20;
-					paddle1_y2-=20;
-					paddle1_y3-=20;
-					paddle1_y4+=20;
-				}
-		}
-		
-		if (GetAsyncKeyState(VK_CONTROL))	
-		{
-				if(paddle1_y1<520)
-				{
-					paddle1_y1+=20;
-					paddle1_y2+=20;
-					paddle1_y3+=20;
-					paddle1_y4+=20;
-				}
-		}
-		
-		//controls for player 2
-		if (GetAsyncKeyState(VK_UP))
-		{
-			if(paddle2_y1>20)
+			paused = !paused;
+			if (paused)
 			{
-				paddle2_y1-=20;
-				paddle2_y2-=20;
-				paddle2_y3-=20;
-				paddle2_y4-=20;
+				// draw "Paused" over the frame that is currently on screen
+				setactivepage(1 - page);
+				drawBanner("Paused - press P to continue");
 			}
 		}
-		
-		if (GetAsyncKeyState(VK_DOWN))
+
+		if (paused)
 		{
-			if(paddle2_y1<520)
-			{
-				paddle2_y1+=20;
-				paddle2_y2+=20;
-				paddle2_y3+=20;
-				paddle2_y4+=20;
-			}
-		}
-		
-		//closing the program on pressing ESCAPE key
-		if(GetAsyncKeyState(VK_ESCAPE))
-			break;
-		
-		//for chnaging the speed of ball
-		if(playcount<=3)
-			delay(50);
-		else if(playcount<=6)
-			delay(40);	
-		else if(playcount<=9)
-			delay(30);
-		else if(playcount<=12)
 			delay(20);
-		else if(playcount<=15)
-			delay(15);
-		else if(playcount<=18)
-			delay(10);
+			continue;
+		}
+
+		// controls
+		if (isKeyDown(VK_TAB))     p1.moveUp();
+		if (isKeyDown(VK_CONTROL)) p1.moveDown();
+		if (isKeyDown(VK_UP))      p2.moveUp();
+		if (isKeyDown(VK_DOWN))    p2.moveDown();
+
+		// before a serve the ball waits in the centre
+		if (waitTimer > 0)
+		{
+			waitTimer--;
+
+			setactivepage(page);
+			drawFrame(ball, p1, p2, score1, score2);
+			drawBanner("Get ready!");
+			setvisualpage(page);
+			page = 1 - page;
+
+			delay(frameDelay(0));
+			continue;
+		}
+
+		const bool atPaddle1 = (p1.x + CELL == ball.x);
+		const bool atPaddle2 = (p2.x == ball.x + CELL);
+
+		// front hits
+		if (atPaddle1 && p1.facing(ball.y)) { ball.dx = RIGHT; strikes++; }
+		if (atPaddle2 && p2.facing(ball.y)) { ball.dx = LEFT;  strikes++; }
+
+		// corner hits: the ball is deflected away from the paddle's edge
+		if (atPaddle1 && p1.top == ball.y + CELL)  { ball.dx = RIGHT; ball.dy = UP;   strikes++; }
+		if (atPaddle1 && p1.bottom() == ball.y)    { ball.dx = RIGHT; ball.dy = DOWN; strikes++; }
+		if (atPaddle2 && p2.top == ball.y + CELL)  { ball.dx = LEFT;  ball.dy = UP;   strikes++; }
+		if (atPaddle2 && p2.bottom() == ball.y)    { ball.dx = LEFT;  ball.dy = DOWN; strikes++; }
+
+		// move along X
+		ball.x += CELL * ball.dx;
+
+		// move along Y, bouncing off the top and bottom borders
+		if (ball.dy == UP)
+		{
+			if (ball.y < TOP_LIMIT) ball.dy = DOWN;
+			else                    ball.y -= CELL;
+		}
 		else
-			c=1;
+		{
+			if (ball.y > BOTTOM_LIMIT) ball.dy = UP;
+			else                       ball.y += CELL;
+		}
+
+		// scoring: the player who missed receives the next serve
+		if (ball.x < LEFT_GOAL || ball.x > RIGHT_GOAL)
+		{
+			const bool player1Missed = (ball.x < LEFT_GOAL);
+
+			if (player1Missed) score2++;
+			else               score1++;
+
+			if (score1 >= WIN_SCORE || score2 >= WIN_SCORE)
+				break;
+
+			strikes   = 0;
+			waitTimer = SERVE_WAIT;
+			serve(ball, player1Missed ? LEFT : RIGHT);
+		}
+
+		// draw on the hidden page, then show it
+		setactivepage(page);
+		drawFrame(ball, p1, p2, score1, score2);
+		setvisualpage(page);
+		page = 1 - page;
+
+		delay(frameDelay(strikes));
 	}
-	
-	printf("\nPlayer 1 score : %d\n",score_player1);
-	
-	printf("Player 2 score : %d\n",score_player2/2);
-	
-	if(score_player1==score_player2/2)
-		printf("Game draw");
-	else if(score_player1>score_player2/2)
-		printf("Player 1 won the match");
-	else	
-		printf("Player 2 won the match");
-	
-	getch();
-	
-	//for graphical interface
-	while(1)
-	{
-		if(score_player1==score_player2)
-			outtextxy(x/2-20,y/2,"Game Draw");	
-		else if(score_player1>score_player2)
-			outtextxy(x/2-100,y/2,"Player 1 won the match");
-		else	
-			outtextxy(x/2-100,y/2,"Player 2 won the match");
-		
-		setfillstyle(1,BLACK);
-		floodfill(25,25,BROWN);	
-		
-		if(GetAsyncKeyState(VK_RETURN))
-			break;
-	}
+
+	waitForRelease(VK_ESCAPE);
+	showResult(score1, score2);
 }
 
-//menu
+// ---------------------------------------------------------------------------
+// Help
+// ---------------------------------------------------------------------------
+
 void help()
 {
-	setfillstyle(1,BLACK);
-	floodfill(20,20,BROWN);
-	
-	while(1)
-	{
-		setcolor(WHITE);	
-		settextstyle(7,HORIZ_DIR,7);
-		outtextxy(x/2-200,y/2-200,"Ping-Pong");
-	
-		setcolor(RED);
-		settextstyle(3,HORIZ_DIR,1);
-		setfillstyle(1,RED);
-		bar(x/2-250,y/2-25,x/2-230,y/2+100);
-		
-		outtextxy(x/2-220,y/2-25,"Red  - Player 1");
-		
-		outtextxy(x/2-220,y/2+25,  "Conrol for player 1 : ");
-		outtextxy(x/2-220,y/2+50, "Tab     - Up");
-		outtextxy(x/2-220,y/2+75, "Control - Down");
-		
-		setcolor(BLUE);
-		setfillstyle(1,BLUE);
-		
-		bar(x/2+255,y/2-25,x/2+275,y/2+100);			
-		outtextxy(x/2+65,y/2-25, "Blue - Player 2");
-		
-		outtextxy(x/2+65,y/2+25, "Conrol for player 2 : ");
-		outtextxy(x/2+65,y/2+50, "Up Arrow    - Up");
-		outtextxy(x/2+65,y/2+75, "Down Arrow  - Down");
-		
-		setcolor(LIGHTGRAY);
-		outtextxy(x/2-250,y/2+125, "Rules :");
-		outtextxy(x/2-250,y/2+150, "1. Missing the ball for 5 times continuously, terminates the game");
-		
-		setcolor(DARKGRAY);
-		outtextxy(x/2-120,y/2+260, "[Press Escape key to continue]");
-		
-		setfillstyle(1,BLACK);
-		floodfill(20,20,BROWN);
-		
-		if(GetAsyncKeyState(VK_ESCAPE))	
-			break;
-	}
+	const int cx = SCREEN_W / 2;
+	const int cy = SCREEN_H / 2;
+
+	cleardevice();
+	drawTitle();
+
+	settextstyle(SANS_SERIF_FONT, HORIZ_DIR, 1);
+
+	// player 1
+	setcolor(RED);
+	setfillstyle(SOLID_FILL, RED);
+	bar(cx - 250, cy - 25, cx - 230, cy + 100);
+	drawText(cx - 220, cy - 25, "Red  - Player 1");
+	drawText(cx - 220, cy + 25, "Control for player 1 : ");
+	drawText(cx - 220, cy + 50, "Tab     - Up");
+	drawText(cx - 220, cy + 75, "Control - Down");
+
+	// player 2
+	setcolor(BLUE);
+	setfillstyle(SOLID_FILL, BLUE);
+	bar(cx + 255, cy - 25, cx + 275, cy + 100);
+	drawText(cx + 65, cy - 25, "Blue - Player 2");
+	drawText(cx + 65, cy + 25, "Control for player 2 : ");
+	drawText(cx + 65, cy + 50, "Up Arrow    - Up");
+	drawText(cx + 65, cy + 75, "Down Arrow  - Down");
+
+	// rules
+	setcolor(LIGHTGRAY);
+	drawText(cx - 250, cy + 125, "Rules :");
+	drawText(cx - 250, cy + 150, "1. Missing the ball gives a point to the other player");
+	drawText(cx - 250, cy + 175, "2. The first player to reach 5 points wins the match");
+	drawText(cx - 250, cy + 200, "3. P pauses the game, Escape ends the match early");
+
+	setcolor(DARKGRAY);
+	drawText(cx - 120, cy + 260, "[Press Escape key to continue]");
+
+	waitForKey(VK_ESCAPE);
 }
